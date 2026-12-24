@@ -81,6 +81,21 @@ enum Snapshot {
                 window.contentView = NSHostingView(rootView: AddView(submit: { _, _ in }, text: text).background(Color(nsColor: .windowBackgroundColor)))
                 try? await Task.sleep(for: .seconds(1))
             }
+            // Asks INSPIRE for the paper and shows the sheet; --answer stores it, --undo takes it back.
+            if let u = value("--inspire"), let r = Library.inspireReference(u), let e = model.entry {
+                do {
+                    let c = try await model.inspireFinder(e.item.id)(r)
+                    print("changes \(c.changes(keepingEdits: false).map(\.label)) edits \(c.edits) other \(c.other?.id ?? "-")")
+                    if args.contains("--answer") {
+                        model.apply(c, keepingEdits: false); await wait(); try? await Task.sleep(for: .seconds(2)); print("now \(model.entry?.remote?.recid ?? 0) chosen \(model.entry?.chosen ?? 0)")
+                        if args.contains("--undo") { model.performUndo(); await wait(); try? await Task.sleep(for: .seconds(2)); print("undone \(model.entry?.remote?.recid ?? 0)") }
+                    } else {
+                        window.setContentSize(NSSize(width: 720, height: 560))
+                        window.contentView = NSHostingView(rootView: InspireSheet(entry: e, find: model.inspireFinder(e.item.id), apply: { _, _ in }, text: u, choice: c).background(Color(nsColor: .windowBackgroundColor)))
+                    }
+                } catch { print("\(error)") }
+                try? await Task.sleep(for: .seconds(1))
+            }
             if args.contains("--edit"), let e = model.entry {
                 window.contentView = NSHostingView(rootView: EditView(entry: e) { _, _ in }.background(Color(nsColor: .windowBackgroundColor)))
                 try? await Task.sleep(for: .seconds(1))

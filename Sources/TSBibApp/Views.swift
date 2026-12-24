@@ -20,6 +20,9 @@ struct MainView: View {
         .sheet(isPresented: $model.editing) {
             if let e = model.entry { EditView(entry: e) { model.saveEdits(e.item.id, from: $0, to: $1) } }
         }
+        .sheet(isPresented: $model.choosingInspire) {
+            if let e = model.entry { InspireSheet(entry: e, find: model.inspireFinder(e.item.id)) { model.apply($0, keepingEdits: $1) } }
+        }
         .sheet(item: $model.namePrompt) { NameSheet($0) }
         .sheet(item: $model.noteDraft) { d in NoteSheet(d) { model.saveNote(d, $0) } }
         .sheet(isPresented: $model.addingReferences) { AddView { model.add($0, pdf: $1) } }
@@ -300,15 +303,19 @@ struct InfoView: View {
                         Button("編集を取り消す") { model.discardEdits() }.disabled(model.activity != nil)
                     }
                 }
-                if entry.remote?.recid != nil || entry.doi != nil || entry.arxivID != nil {
-                    HStack {
+                if entry.remote?.record != nil {
+                    Text((entry.fromInspire ? "書誌は INSPIRE の内容です" : "書誌は元の内容です") + (entry.chosen != nil ? "（論文を指定済み）" : "")).foregroundStyle(.secondary)
+                }
+                HStack {
+                    if entry.remote?.recid != nil || entry.doi != nil || entry.arxivID != nil || entry.chosen != nil {
                         if entry.remote?.record != nil {
-                            Text(entry.fromInspire ? "書誌は INSPIRE の内容です" : "書誌は元の内容です").foregroundStyle(.secondary)
                             Button(entry.fromInspire ? "元の書誌にする" : "INSPIRE の書誌にする") { model.useOwnData(entry.fromInspire) }
                         }
                         Button("INSPIRE で更新") { model.updateFromInspire() }.help("この文献の書誌と BibTeX を、INSPIRE の最新の内容にします")
-                    }.disabled(model.activity != nil)
-                }
+                    }
+                    Button("URL を指定…") { model.choosingInspire = true }.help("この文献の書誌を、指定した論文のもので上書きします")
+                    if entry.chosen != nil { Button("指定をやめる") { model.releaseInspire() }.help("INSPIRE の論文を、DOI・arXiv 番号で決めるようにします") }
+                }.disabled(!model.canEdit)
                 if let j = entry.publicationUpdate {
                     HStack {
                         Text("出版情報があります：\(j.text)")

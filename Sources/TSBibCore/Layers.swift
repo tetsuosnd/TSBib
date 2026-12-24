@@ -21,6 +21,8 @@ public struct Overlay: Codable, Equatable, Sendable {
     public var organized: [String: String]?
     /// Show the record's own bibliographic data, not INSPIRE's.
     public var ownData: Bool?
+    /// INSPIRE's number of the paper this is, chosen by the user; the record's identifiers do not count then.
+    public var inspire: Int?
     /// The record came as an erratum, without the paper itself: show the paper's data.
     public var describesPaper: Bool?
     /// Collection id, or tag, -> whether the record has it, where that differs from its own data.
@@ -80,6 +82,8 @@ public struct Entry: Sendable {
     public var removedFiles: [Attachment] = []
     /// The bibliographic data are INSPIRE's.
     public var fromInspire = false
+    /// INSPIRE's paper was chosen by the user.
+    public var chosen: Int?
     /// Title and journal before INSPIRE's were taken over; still found by a search.
     public var former: [String: String] = [:]
 
@@ -193,6 +197,7 @@ extension LibraryStore {
     /// What was looked up, if it still belongs to the record now that identifiers may have been edited.
     static func applicable(_ remote: Remote?, _ item: Item, _ overlay: Overlay?) -> Remote? {
         guard var r = remote else { return nil }
+        if let n = overlay?.inspire { return r.recid == n && r.query == Remote.chosenQuery(n) ? r : nil }
         let e = edited(item, overlay), arxivEdited = overlay?.fields?["arXiv"] != nil
         if r.query != signature(e) {
             // Taking over the DOI of the published version does not make it a different paper.
@@ -228,7 +233,7 @@ extension LibraryStore {
         first.overlay?.applyCuration(to: &i)
         var remote = applicable(first.remote, first.item, first.overlay)
         let identifiersEdited = first.overlay?.fields?["DOI"] != nil || first.overlay?.fields?["arXiv"] != nil
-        if remote?.recid == nil, !identifiersEdited {
+        if remote?.recid == nil, !identifiersEdited, first.overlay?.inspire == nil {
             let others = parts.dropFirst().compactMap { applicable($0.remote, $0.item, $0.overlay) }
             remote = others.first { $0.recid != nil } ?? remote ?? others.first
         }
@@ -237,7 +242,7 @@ extension LibraryStore {
         if let record {
             let own = i.fields
             i = record.applied(to: i)
-            for k in ["title", "publicationTitle"] where own[k] != i.fields[k] { former[k] = own[k] }
+            if record.whole != true { for k in ["title", "publicationTitle"] where own[k] != i.fields[k] { former[k] = own[k] } }
         }
         i = edited(i, first.overlay)
         if record != nil, let d = i.doi, d.hasPrefix("10.") { remote?.doi = d }
@@ -253,6 +258,6 @@ extension LibraryStore {
             i.attachments.insert(i.attachments.remove(at: n), at: 0)
         }
         return Entry(item: i, remote: remote, merged: parts.dropFirst().map(\.item.id), edited: first.overlay?.hasEdits ?? false, owners: owners, removedFiles: removed,
-                     fromInspire: record != nil, former: former)
+                     fromInspire: record != nil, chosen: first.overlay?.inspire, former: former)
     }
 }

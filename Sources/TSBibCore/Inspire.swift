@@ -7,11 +7,18 @@ extension Remote {
         public var type: String?
         public var fields: [String: String]
         public var creators: [Creator]
+        /// These are all the data there are: nothing of the record's own shows through.
+        public var whole: Bool? = nil
 
         static let journalFields = ["publicationTitle", "volume", "issue", "pages"]
 
         func applied(to item: Item) -> Item {
             var i = item
+            if whole == true {
+                for f in Draft.allFields { i.fields[f.id] = nil }
+                i.sortDate = nil
+                i.creators = []
+            }
             // Volume, issue and pages only make sense together with their journal.
             if fields["publicationTitle"] != nil { for k in Self.journalFields { i.fields[k] = nil } }
             i.fields.merge(fields) { $1 }
@@ -87,7 +94,10 @@ extension Library {
     public func adoptInspire(_ lookup: Lookup = Lookup(), only: Set<String>? = nil, progress: @Sendable @escaping (Int, Int) -> Void) async throws -> InspireReport {
         let fd = try lockForWriting()
         defer { Self.unlock(fd) }
-        let remotes = try (only.map { try $0.sorted().compactMap(store.remote) } ?? store.loadRemotes().records).filter { $0.recid != nil }
+        let chosen = Dictionary(uniqueKeysWithValues: try store.loadOverlays().records.compactMap { o in o.inspire.map { (o.id, $0) } })
+        // What belongs to another paper than the chosen one is left to `lookUp`.
+        let remotes = try (only.map { try $0.sorted().compactMap(store.remote) } ?? store.loadRemotes().records)
+            .filter { r in r.recid != nil && chosen[r.id].map { $0 == r.recid } ?? true }
         let all = try only.map { try $0.map(store.item) } ?? store.loadAllItems().records
         let items = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         let ids = Set(remotes.compactMap(\.recid)).sorted()
@@ -105,8 +115,9 @@ extension Library {
             guard let item = items[r.id] else { continue }
             report.asked += 1
             guard let found = records[r.recid!] else { report.missing.append(r.id); continue }
-            r.take(found, for: item, asPaper: try store.overlay(r.id).describesPaper == true)
-            r.bibtex = r.texkey.flatMap { bibtex[$0] } ?? r.bibtex
+            let entry = found.texkeys?.first.flatMap { bibtex[$0] } ?? r.bibtex
+            if chosen[r.id] != nil { r = Remote(id: r.id, chosen: found, for: item, bibtex: entry) }
+            else { r.take(found, for: item, asPaper: try store.overlay(r.id).describesPaper == true); r.bibtex = entry }
             if r.record == nil { report.errata.append(r.id) } else { report.applied += 1 }
             if r != old { try store.save(r); changed = true }
         }
@@ -127,7 +138,7 @@ extension Library {
         for i in [id] + before.merged {
             let raw = try store.item(i), o = try store.overlay(i), e = LibraryStore.edited(raw, o)
             if LibraryStore.applicable(try store.remote(i), raw, o)?.recid != nil { known.insert(i) }
-            else if e.doi != nil || e.arxivID != nil { unknown.insert(i) }
+            else if o.inspire != nil || e.doi != nil || e.arxivID != nil { unknown.insert(i) }
         }
         guard !known.isEmpty || !unknown.isEmpty else { return .noIdentifier }
         if !known.isEmpty {

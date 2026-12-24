@@ -115,13 +115,18 @@ extension Library {
         draft.normalize()
         if let p = draft.problem(comparedTo: initial) { throw TSBibError(p) }
         let base = try Draft(entry(id, ignoringEdits: true))
-        let before = try store.overlay(id)
+        let before = try store.overlay(id), remote = try store.remote(id)
         try edit([id]) { o in
             var f = o.fields ?? [:]
             for (key, value) in draft.values where value != initial.values[key] {
                 f[key] = value == base.values[key] ? nil : value
             }
             o.fields = f.isEmpty ? nil : f
+            // Another number typed in means another paper than the one chosen.
+            let known = [remote?.doi, remote?.journal?.doi?.lowercased(), remote?.arxiv?.lowercased()].compactMap { $0 }
+            for key in ["DOI", "arXiv"] {
+                if let v = f[key], !v.isEmpty, v != initial.values[key], !known.contains(v.lowercased()) { o.inspire = nil }
+            }
             if draft.type != initial.type { o.type = draft.type == base.type ? nil : draft.type }
             if draft.creators != initial.creators { o.creators = draft.creators == base.creators ? nil : draft.creators }
         }
@@ -129,13 +134,13 @@ extension Library {
     }
 
     /// Puts the bibliographic edits back to an earlier state; merging is not affected.
-    public func restoreEdits(_ earlier: Overlay) throws { try edit([earlier.id]) { $0.takeEdits(from: earlier) } }
+    public func restoreEdits(_ earlier: Overlay) throws { try edit([earlier.id]) { $0.takeEdits(from: earlier); $0.inspire = earlier.inspire } }
 
     /// Back to Zotero's data.
     @discardableResult
     public func discardEdits(_ id: String) throws -> Overlay {
         let before = try store.overlay(id)
-        try restoreEdits(Overlay(id: id))
+        try edit([id]) { $0.takeEdits(from: Overlay(id: id)) }
         return before
     }
 }

@@ -35,6 +35,7 @@ library/
 | `identicalTo` | 添付の id → 中身が完全に同じ添付の id。両方が同じ文献にある間だけ、前者を表示しない |
 | `organized` | Zotero 由来の添付の id → `papers/` に作った写しの場所（`<出版年>/<名前>`）。表示にはこちらを使い、まだ届いていなければ元のファイルを使う |
 | `ownData` | true なら、INSPIRE の書誌を使わず元の書誌を表示する |
+| `inspire` | ユーザーが指定した INSPIRE の論文の番号。あれば、DOI・arXiv 番号ではなくこれで問い合わせる |
 | `describesPaper` | true なら、正誤表の記録に、元の論文の書誌（INSPIRE）を使う |
 | `collectionChanges` | コレクションの id → 入れる（true）・外す（false）。元の記録と違うものだけを書く |
 | `tagChanges` | タグ → 付ける（true）・外す（false）。同上 |
@@ -46,7 +47,7 @@ library/
 `local/collections/<id>.json` は、TSBib で作った・変えたコレクション。Zotero のものと同じ id なら置き換える。`deleted` が true なら、中のコレクションも含めて表示しない。
 
 編集が1つも無くなった記録は、`local/` のファイルごと消す。`remote/` の `record` は、元の書誌の上に重ねて表示する INSPIRE の書誌（`type`・`fields`・`creators`）。`query` は問い合わせに使った番号で、
-書誌の番号が変わると問い合わせ直す。INSPIRE に無かった場合も `recid` の無い記録を残す。
+書誌の番号が変わると問い合わせ直す。INSPIRE に無かった場合も `recid` の無い記録を残す。論文を指定した記録では `query` が `inspire <番号>` になる。`record.whole` が true なら、元の書誌の項目は使わず `record` だけを表示する。
 
 ## 補足
 

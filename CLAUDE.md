@@ -6,7 +6,7 @@
 
 | 場所 | 内容 |
 |---|---|
-| `Sources/TSBibCore/` | コマンドと画面の共通部分。入口は `Library`。`Model`（レコード）、`LibraryStore`（JSON ファイル＝正本）、`ZoteroImporter`、`Index`（SQLite 索引）、`Audit`（実ファイルとの突き合わせ）、`Config`（Mac ごとの設定）、`Folders`（置き場所の移動と切り替え）、`SearchText`（日英の正規化）、`TextExtractor`・`FullText`（PDF 本文の抽出と索引）、`OCR`（スキャンの文字認識）、`Worker`（抽出・認識の子プロセス）、`Search`（検索式と検索）、`Browse`（一覧と強調）、`Layers`（編集・取得情報の層と重ね合わせ）、`Duplicates`（重複の検出）、`Editing`（書誌の編集）、`Files`（ファイルの追加と種類）、`Identical`（取り込むファイルがすでにあるか）、`Trash`（実体のファイルごとの削除）、`Unlinked`（書誌に紐付かないファイル）、`Curation`（コレクション・タグ・メモ・文献の削除）、`Organize`（出版年/著者-題名への整理）、`Registration`（新規登録）、`Documents`（スライド等の文字）、`Sharing`（2台での共有）、`Names`（著者名の表記）、`Lookup`（doi.org・INSPIRE）、`Inspire`（INSPIRE の書誌の重ね合わせ）、`Errata`（正誤表を元の論文にまとめる）、`References`（URL・DOI からの登録と PDF の取得）、`BibTeX`、`BrowserButton`（ブラウザのブックマークからの登録） |
+| `Sources/TSBibCore/` | コマンドと画面の共通部分。入口は `Library`。`Model`（レコード）、`LibraryStore`（JSON ファイル＝正本）、`ZoteroImporter`、`Index`（SQLite 索引）、`Audit`（実ファイルとの突き合わせ）、`Config`（Mac ごとの設定）、`Folders`（置き場所の移動と切り替え）、`SearchText`（日英の正規化）、`TextExtractor`・`FullText`（PDF 本文の抽出と索引）、`OCR`（スキャンの文字認識）、`Worker`（抽出・認識の子プロセス）、`Search`（検索式と検索）、`Browse`（一覧と強調）、`Layers`（編集・取得情報の層と重ね合わせ）、`Duplicates`（重複の検出）、`Editing`（書誌の編集）、`Files`（ファイルの追加と種類）、`Identical`（取り込むファイルがすでにあるか）、`Trash`（実体のファイルごとの削除）、`Unlinked`（書誌に紐付かないファイル）、`Curation`（コレクション・タグ・メモ・文献の削除）、`Organize`（出版年/著者-題名への整理）、`Registration`（新規登録）、`Documents`（スライド等の文字）、`Sharing`（2台での共有）、`Names`（著者名の表記）、`Lookup`（doi.org・INSPIRE）、`Inspire`（INSPIRE の書誌の重ね合わせ）、`InspireChoice`（INSPIRE の論文を指定して書誌を上書き）、`Errata`（正誤表を元の論文にまとめる）、`References`（URL・DOI からの登録と PDF の取得）、`BibTeX`、`BrowserButton`（ブラウザのブックマークからの登録） |
 | `Sources/TSBibApp/` | 画面（SwiftUI）。`AppModel` が状態、`Service` が DB の読み出し、`Snapshot` が確認用の画像書き出し |
 | `Sources/tsbib/` | コマンド `tsbib` |
 | `App/`・`Makefile` | アプリの組み立て（Xcode が必要）。アイコンは `App/icon.swift` で描き、`AppIcon.icns` を置く |
@@ -32,6 +32,7 @@ swift run -c release tsbib search 対称性の破れ
 swift run -c release tsbib fetch https://arxiv.org/abs/1207.7214   # 書誌と PDF を取って登録する（--no-pdf で書誌だけ）
 swift run -c release tsbib lookup   # DOI・arXiv 番号から INSPIRE の情報を取る（未取得分だけ）
 swift run -c release tsbib update <id>   # 1件の書誌と BibTeX を INSPIRE の最新の内容にする
+swift run -c release tsbib update <id> <INSPIRE の URL>   # 指定した論文の書誌で上書きする（--discard-edits で編集した項目も。--release で指定をやめる）
 swift run -c release tsbib inspire  # INSPIRE にある全文献の書誌を取り直す（--undo で元の書誌へ）
 swift run -c release tsbib identical # 同一ファイルを1つだけ表示する（--undo で戻す）
 swift run -c release tsbib errata    # 正誤表の文献を元の論文にまとめる（指定なしは一覧だけ。--apply で実行、--undo で戻す）

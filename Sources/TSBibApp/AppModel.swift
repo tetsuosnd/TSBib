@@ -68,6 +68,7 @@ final class AppModel {
     private var selectionTask: Task<Void, Never>?
 
     var editing = false { didSet { if !editing { takeIncoming() } } }
+    var choosingInspire = false
     var canEdit: Bool { entry != nil && !showsDuplicates && !showsConflicts && !showsDeleted && !showsUnlinked && activity == nil }
     private(set) var activity: String? { didSet { if activity == nil { takeIncoming() } } }
     var alert: String? { didSet { if alert == nil { articlePage = nil } } }
@@ -403,6 +404,27 @@ final class AppModel {
     func saveEdits(_ id: String, from initial: Draft, to draft: Draft) {
         guard let before = overlay(id) else { return }
         change("書誌の編集", undo: { try $0.restoreEdits(before) }) { try $0.saveEdits(id, from: initial, to: draft) }
+    }
+
+    /// Asks INSPIRE; nothing is stored yet.
+    func inspireFinder(_ id: String) -> @Sendable (Reference) async throws -> InspireChoice {
+        let library = library
+        return { r in
+            guard let library else { throw TSBibError("ライブラリが開いていません") }
+            return try await Task.detached { try await library.inspireChoice(r, for: id) }.value
+        }
+    }
+
+    func apply(_ choice: InspireChoice, keepingEdits: Bool) {
+        // Written by the change before anything can be undone.
+        final class Before: @unchecked Sendable { var state: BeforeChoice? }
+        let before = Before()
+        change("INSPIRE の論文の指定", undo: { l in if let b = before.state { try l.undo(b) } }) { before.state = try $0.apply(choice, keepingEdits: keepingEdits) }
+    }
+
+    func releaseInspire() {
+        guard let id = entry?.item.id, let n = entry?.chosen else { return }
+        change("INSPIRE の指定の解除", undo: { try $0.restoreInspire(n, of: id) }) { try $0.releaseInspire(id) }
     }
 
     func discardEdits() {

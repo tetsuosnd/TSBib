@@ -19,6 +19,10 @@ struct TSBib {
           lookup [--refresh]             DOI・arXiv 番号から INSPIRE の情報を取得する（未取得のものだけ。
                                          --refresh で、出版情報の無い arXiv 論文を問い合わせ直す）
           update <文献の id>             1件の書誌を INSPIRE の最新の内容にする
+          update <文献の id> <URL> [--discard-edits] [--force]
+                                         書誌を、INSPIRE の URL・番号で指定した論文のもので上書きする。編集した項目は
+                                         残す（--discard-edits で上書き）。別の文献として登録済みなら止める（--force で続ける）
+          update <文献の id> --release   指定をやめて、DOI・arXiv 番号で決める
           inspire [--undo]               INSPIRE にある文献の書誌を INSPIRE の内容にする（--undo で元の書誌に戻す）
           identical [--undo]             同じ文献の中で完全に同一のファイルを1つだけ表示する（ファイルは消さない）
           errata [--apply | --undo]      正誤表の文献を、元の論文の文献にまとめる（指定なしなら一覧だけ）
@@ -97,13 +101,14 @@ struct TSBib {
         if command == "add", let i = args.firstIndex(of: "--force") { force = true; args.remove(at: i) }
         let takesWords = ["search", "bibtex", "fetch", "pdf", "update"].contains(command)
         let takesPaths = ["add", "move-library", "export-fulltext"].contains(command)
-        let words = takesWords ? args.dropFirst().joined(separator: " ") : ""
-        let options = takesWords || takesPaths ? [] : Set(args.dropFirst())
+        let rest = args.dropFirst(), isOption = { (s: String) in command == "update" && s.hasPrefix("--") }
+        let words = takesWords ? rest.filter { !isOption($0) }.joined(separator: " ") : ""
+        let options = takesPaths ? [] : Set(takesWords ? rest.filter(isOption) : Array(rest))
         let allowed: [String: Set<String>] = [
             "import": ["--allow-mass-removal", "--stop", "--resume"], "reindex": [], "status": [], "audit": ["--list"], "unlinked": ["--trash", "--download", "--undo"],
             "fulltext": [], "textless": [], "ocr": [], "search": [],
             "lookup": ["--refresh"], "inspire": ["--undo"], "identical": ["--undo"], "organize": ["--undo"], "errata": ["--apply", "--undo"], "duplicates": ["--list"], "bibtex": [],
-            "add": [], "fetch": [], "pdf": [], "update": [], "move-library": [], "export-fulltext": [],
+            "add": [], "fetch": [], "pdf": [], "update": ["--discard-edits", "--force", "--release"], "move-library": [], "export-fulltext": [],
         ]
         guard let known = allowed[command] else { throw TSBibError("不明なコマンド: \(command)\n\(usage)") }
         if let bad = options.subtracting(known).first { throw TSBibError("不明な指定: \(bad)\n\(usage)") }
@@ -163,6 +168,25 @@ struct TSBib {
             }
             print("問い合わせ: \(r.asked) 件（INSPIRE にあり \(r.found)、短縮 DOI の解決 \(r.resolved)、新しく出版情報が付いた \(r.published)）")
             if !r.unresolved.isEmpty { print("解決できない短縮 DOI: \(Set(r.unresolved).sorted().joined(separator: " "))") }
+        case "update" where options.contains("--release"):
+            guard try library.entry(words).chosen != nil else { throw TSBibError("INSPIRE の論文は指定されていません") }
+            try library.releaseInspire(words)
+            _ = try library.reindex()
+            print("指定をやめました。tsbib update \(words) で、DOI・arXiv 番号から取り直せます")
+        case "update" where words.contains(" "):
+            let parts = words.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let r = Library.inspireReference(parts[1]) else { throw TSBibError("INSPIRE の URL か番号を1つ指定してください: \(parts[1])") }
+            let choice = try await library.inspireChoice(r, for: parts[0]), keep = !options.contains("--discard-edits")
+            print("INSPIRE \(choice.recid)  \(choice.title)")
+            if let o = choice.other {
+                print("別の文献として登録済みです: \(o.id)  \(o.title)")
+                if !options.contains("--force") { throw TSBibError("書誌は変えていません（--force で続けます）") }
+            }
+            for c in choice.changes(keepingEdits: keep) { print("  \(c.label): \(c.old.prefix(100)) → \(c.new.prefix(100))") }
+            if keep, !choice.edits.isEmpty { print("  編集したまま残す項目: \(choice.edits.joined(separator: "・"))") }
+            try library.apply(choice, keepingEdits: keep)
+            _ = try library.reindex()
+            print("上書きしました")
         case "update":
             switch try await library.updateFromInspire(words) {
             case .noIdentifier: print("DOI も arXiv 番号もありません")

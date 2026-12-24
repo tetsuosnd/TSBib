@@ -39,6 +39,7 @@ extension Overlay {
         if let distinctFrom { out.append(("別の文献", distinctFrom.joined(separator: ", "))) }
         if let files { out.append(("追加したファイル", files.map(\.fileName).joined(separator: "\n"))) }
         if let ownData, ownData { out.append(("書誌", "INSPIRE の内容を使わない")) }
+        if let inspire { out.append(("INSPIRE の論文", "\(inspire)")) }
         if let describesPaper, describesPaper { out.append(("書誌", "正誤表ではなく、元の論文のもの")) }
         if let identicalTo { out.append(("同一なので隠したファイル", "\(identicalTo.count) 件")) }
         if let organized { out.append(("整理した写し", organized.values.sorted().joined(separator: "\n"))) }
@@ -65,7 +66,8 @@ extension Overlay {
               let fields = both(a.fields, b.fields), let own = one(a.ownData, b.ownData), let labels = both(a.labels, b.labels),
               let collections = both(a.collectionChanges, b.collectionChanges), let tags = both(a.tagChanges, b.tagChanges),
               let notes = both(a.notes.map { Dictionary($0.map { ($0.id, $0) }) { $1 } }, b.notes.map { Dictionary($0.map { ($0.id, $0) }) { $1 } }),
-              let deleted = one(a.deleted, b.deleted), let paper = one(a.describesPaper, b.describesPaper) else { return nil }
+              let deleted = one(a.deleted, b.deleted), let paper = one(a.describesPaper, b.describesPaper),
+              let inspire = one(a.inspire, b.inspire) else { return nil }
         var o = a
         o.mergedInto = merged; o.type = type; o.creators = creators; o.mainFile = main; o.fields = fields; o.labels = labels
         o.collectionChanges = collections; o.tagChanges = tags; o.deleted = deleted
@@ -74,7 +76,7 @@ extension Overlay {
         o.removedNotes = noNotes.isEmpty ? nil : noNotes.sorted()
         let distinct = Set(a.distinctFrom ?? []).union(b.distinctFrom ?? [])
         o.distinctFrom = distinct.isEmpty ? nil : distinct.sorted()
-        o.ownData = own; o.describesPaper = paper
+        o.ownData = own; o.describesPaper = paper; o.inspire = inspire
         let same = (a.identicalTo ?? [:]).merging(b.identicalTo ?? [:]) { mine, _ in mine }
         o.identicalTo = same.isEmpty ? nil : same
         let tidy = (a.organized ?? [:]).merging(b.organized ?? [:]) { mine, _ in mine }

@@ -151,14 +151,32 @@ extension Library {
         let papers = Set(try store.loadOverlays().records.filter { $0.describesPaper == true }.map(\.id))
         let known = Dictionary(uniqueKeysWithValues: try store.loadRemotes().records.map { ($0.id, $0) })
         let overlays = Dictionary(uniqueKeysWithValues: try store.loadOverlays().records.map { ($0.id, $0) })
+        var chosen: [(item: Item, recid: Int)] = []
         let todo = try store.loadAllItems().records.compactMap { raw -> Item? in
+            if let n = overlays[raw.id]?.inspire {
+                let k = LibraryStore.applicable(known[raw.id], raw, overlays[raw.id])
+                if only?.contains(raw.id) ?? (k == nil || refresh && k!.journal == nil && k!.arxiv != nil) { chosen.append((raw, n)) }
+                return nil
+            }
             let i = LibraryStore.edited(raw, overlays[raw.id])
             guard i.doi != nil || i.arxivID != nil else { return nil }
             if let only { return only.contains(raw.id) ? i : nil }
             guard let k = LibraryStore.applicable(known[raw.id], raw, overlays[raw.id]) else { return i }
             return refresh && k.journal == nil && k.arxiv != nil ? i : nil
         }
-        report.asked = todo.count
+        report.asked = todo.count + chosen.count
+        for start in stride(from: 0, to: chosen.count, by: Lookup.batchSize) {
+            let batch = chosen[start..<min(start + Lookup.batchSize, chosen.count)], ids = Set(batch.map(\.recid)).sorted()
+            let records = try await lookup.records(ids.map { "recid:\($0)" }, complete: true), entries = try await lookup.bibtex(ids)
+            for (item, n) in batch {
+                let old = LibraryStore.applicable(known[item.id], item, overlays[item.id])
+                guard let r = records.first(where: { $0.control_number == n }) else { if old != nil { report.found += 1 }; continue }
+                let new = Remote(id: item.id, chosen: r, for: item, bibtex: r.texkeys?.first.flatMap { entries[$0] })
+                if old != nil, old?.journal == nil, new.journal != nil { report.published += 1 }
+                try store.save(new)
+                report.found += 1
+            }
+        }
         // Records that share an identifier are asked about together and only once.
         var done = 0
         for start in stride(from: 0, to: todo.count, by: Lookup.batchSize) {

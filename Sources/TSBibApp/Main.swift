@@ -34,6 +34,7 @@ struct TSBibApp: App {
             }
             CommandGroup(after: .pasteboard) {
                 Button("書誌を編集…") { model.editing = true }.keyboardShortcut("e").disabled(!model.canEdit)
+                Button("INSPIRE の URL を指定…") { model.choosingInspire = true }.disabled(!model.canEdit)
                 Button("TSBib での変更を元に戻す" + (model.undo.map { "：\($0.label)" } ?? "")) { model.performUndo() }
                     .keyboardShortcut("z", modifiers: [.command, .option]).disabled(model.undo == nil || model.activity != nil)
                 Divider()
