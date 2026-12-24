@@ -104,7 +104,7 @@ make app    # .build/TSBib.app を作る
 
 ## 作者
 
-Tetsuo Shindo と Claude Code（Anthropic）。Claude Code の関わりは、commit の `Co-Authored-By` 行に記録している。公開前の開発の履歴は、このリポには含めていない。
+Tetsuo Shindou と Claude Code（Anthropic）。Claude Code の関わりは、commit の `Co-Authored-By` 行に記録している。公開前の開発の履歴は、このリポには含めていない。
 
 ## ライセンス
 
