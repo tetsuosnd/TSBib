@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+DerivedData/
+*.sqlite
+*.sqlite-*
+# 非公開のリポへのリンク（CLAUDE.md）
+/SESSION.md
+/handovers
