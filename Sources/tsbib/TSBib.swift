@@ -40,6 +40,9 @@ struct TSBib {
                                          この Mac で、共有のライブラリを使えるようにする。library・papers と、あれば
                                          setup/fulltext.sqlite（全文索引の写し）を親フォルダから使う。--papers は Zotero の PDF
           audit [--list]                 添付の記録と実ファイルを突き合わせる（--list で全件表示）
+          purge [<文献の id…> | --all] [--apply]
+                                         「削除した文献」を、papers などのファイルごと完全に削除する（指定なしは一覧、
+                                         --apply なしは内容の確認だけ）。macOS のゴミ箱へ移し、TSBib からは戻せない
           unlinked [--place zotero|papers|library] [--kind unknown|removed|deleted] [--trash [--download] | --undo]
                                          どの書誌にも紐付かないファイルの一覧（unknown 記録なし、removed 文献から外した、
                                          deleted 削除した文献のもの）。--trash で、一覧のファイルをまとめてゴミ箱へ移す
@@ -99,16 +102,16 @@ struct TSBib {
         if command == "fetch", let i = args.firstIndex(of: "--no-pdf") { wantsPDF = false; args.remove(at: i) }
         var force = false
         if command == "add", let i = args.firstIndex(of: "--force") { force = true; args.remove(at: i) }
-        let takesWords = ["search", "bibtex", "fetch", "pdf", "update"].contains(command)
+        let takesWords = ["search", "bibtex", "fetch", "pdf", "update", "purge"].contains(command)
         let takesPaths = ["add", "move-library", "export-fulltext"].contains(command)
-        let rest = args.dropFirst(), isOption = { (s: String) in command == "update" && s.hasPrefix("--") }
+        let rest = args.dropFirst(), isOption = { (s: String) in ["update", "purge"].contains(command) && s.hasPrefix("--") }
         let words = takesWords ? rest.filter { !isOption($0) }.joined(separator: " ") : ""
         let options = takesPaths ? [] : Set(takesWords ? rest.filter(isOption) : Array(rest))
         let allowed: [String: Set<String>] = [
             "import": ["--allow-mass-removal", "--stop", "--resume"], "reindex": [], "status": [], "audit": ["--list"], "unlinked": ["--trash", "--download", "--undo"],
             "fulltext": [], "textless": [], "ocr": [], "search": [],
             "lookup": ["--refresh"], "inspire": ["--undo"], "identical": ["--undo"], "organize": ["--undo"], "errata": ["--apply", "--undo"], "duplicates": ["--list"], "bibtex": [],
-            "add": [], "fetch": [], "pdf": [], "update": ["--discard-edits", "--force", "--release"], "move-library": [], "export-fulltext": [],
+            "purge": ["--all", "--apply"], "add": [], "fetch": [], "pdf": [], "update": ["--discard-edits", "--force", "--release"], "move-library": [], "export-fulltext": [],
         ]
         guard let known = allowed[command] else { throw TSBibError("不明なコマンド: \(command)\n\(usage)") }
         if let bad = options.subtracting(known).first { throw TSBibError("不明な指定: \(bad)\n\(usage)") }
@@ -278,6 +281,27 @@ struct TSBib {
             print("計 \(list.count) 件")
         case "search":
             try search(words, Searcher(index: library.index(), fullText: library.fullText()), limit: limit)
+        case "purge":
+            let ids = words.split(separator: " ").map(String.init), all = options.contains("--all")
+            guard !(all && !ids.isEmpty) else { throw TSBibError("id と --all は同時に指定できません") }
+            guard all || !ids.isEmpty else {
+                guard options.isEmpty else { throw TSBibError("削除する文献の id か --all を指定してください") }
+                let some = try library.store.deletedRecords()
+                for r in some { print("\(r.id)  \(r.title)") }
+                print("削除した文献: \(some.count) 件")
+                return
+            }
+            let plan = try library.purgePlan(all ? nil : ids)
+            for r in plan.records { print("文献: \(r.id)  \(r.title)" + (r.merged.isEmpty ? "" : "（まとめた記録 \(r.merged.count) 件を含む）")) }
+            for f in plan.files { print("ファイル: \(f.url.path)") }
+            for k in plan.kept { print("残すファイル（\(k.reason)）: \(k.name)") }
+            for s in plan.skipped { print("飛ばす文献（\(s.reason)）: \(s.id)  \(s.title)") }
+            print("文献 \(plan.records.count) 件、ファイル \(plan.files.count) 個（\(plan.size.formatted(.byteCount(style: .file)))）")
+            guard !plan.records.isEmpty else { return }
+            guard options.contains("--apply") else { print("まだ何も変えていません。--apply を付けると完全に削除します"); return }
+            _ = try library.purge(plan)
+            _ = try library.reindex()
+            print("完全に削除しました。ゴミ箱を空にするまでは、Finder のゴミ箱に残っています")
         case "unlinked":
             if options.contains("--undo") {
                 guard options.count == 1, place == nil, kind == nil else { throw TSBibError("--undo は単独で指定してください") }

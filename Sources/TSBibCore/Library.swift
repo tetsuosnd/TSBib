@@ -83,7 +83,7 @@ public struct Library: Sendable {
             guard config.isMain else { throw TSBibError("Zotero からの取り込みは、もう一方の Mac で行います。") }
             guard config.canImport else { throw TSBibError("Zotero からの取り込みは終了しています（再開は tsbib import --resume）。") }
             let r = try ZoteroImporter().read(dataDirectory: URL(filePath: config.zoteroData))
-            let c = try store.replaceZoteroLayer(items: r.items, collections: r.collections, allowMassRemoval: allowMassRemoval)
+            let c = try store.replaceZoteroLayer(items: r.items.filter { [gone = try store.purgedIDs()] i in !gone.contains(i.id) }, collections: r.collections, allowMassRemoval: allowMassRemoval)
             return ImportReport(items: c.items, collections: c.collections, skipped: r.skipped, warnings: r.warnings,
                                 strayFiles: try rebuildIndex().strayFiles)
         }

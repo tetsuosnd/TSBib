@@ -137,13 +137,44 @@ struct DeletedList: View {
             HStack {
                 Text(r.title).lineLimit(2)
                 Spacer()
-                Button("戻す") { model.restore(r.id) }.disabled(model.activity != nil)
-            }
+                Button("戻す") { model.restore(r.id) }
+                Button("完全に削除…", role: .destructive) { model.askToPurge([r.id]) }
+            }.disabled(model.activity != nil)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Text("削除した文献のデータは残っています。ゴミ箱へ移したファイルは、Finder のゴミ箱から戻してください。").font(.callout).foregroundStyle(.secondary)
-                .padding(.vertical, 5).frame(maxWidth: .infinity).background(.bar)
+            HStack {
+                Text("削除した文献のデータは残っています。ゴミ箱へ移したファイルは、Finder のゴミ箱から戻してください。").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("すべて完全に削除…", role: .destructive) { model.askToPurge(nil) }.fixedSize().disabled(model.activity != nil || model.deleted.isEmpty)
+            }
+                .padding(.horizontal, 10).padding(.vertical, 5).frame(maxWidth: .infinity).background(.bar)
         }
         .navigationTitle("削除した文献")
+        .alert(model.purging?.question ?? "", isPresented: Binding { model.purging != nil } set: { if !$0 { model.purging = nil } }, presenting: model.purging) { p in
+            if !p.records.isEmpty { Button("完全に削除", role: .destructive) { model.purge(p) } }
+            Button(p.records.isEmpty ? "OK" : "やめる", role: .cancel) {}
+        } message: { Text($0.message) }
+    }
+}
+
+extension PurgePlan {
+    var question: String {
+        switch records.count {
+        case 0: "完全に削除できる文献がありません"
+        case 1: "「\(records[0].title.prefix(80))」を完全に削除しますか？"
+        default: "\(records.count) 件の文献を完全に削除しますか？"
+        }
+    }
+    var message: String {
+        func some(_ all: [String]) -> [String] { all.prefix(6).map { "・" + $0 } + (all.count > 6 ? ["ほか \(all.count - 6)"] : []) }
+        var lines: [String] = []
+        if !records.isEmpty {
+            lines.append("書誌・メモ・タグなどの記録が TSBib から消え、「戻す」はできなくなります。もう1台の Mac からも消えます。")
+            if !files.isEmpty { lines.append("ゴミ箱へ移すファイル \(files.count) 個（\(size.formatted(.byteCount(style: .file)))）："); lines += some(files.map(\.url.lastPathComponent)) }
+        }
+        if !kept.isEmpty { lines.append("残すファイル："); lines += some(kept.map { "\($0.name)（\($0.reason)）" }) }
+        if !skipped.isEmpty { lines.append("削除しない文献："); lines += some(skipped.map { "\($0.title.prefix(60))（\($0.reason)）" }) }
+        if !records.isEmpty { lines.append("記録もゴミ箱へ移すので、直後なら ⌥⌘Z で戻せます。Zotero のフォルダにある元のファイルは残ります。") }
+        return lines.joined(separator: "\n")
     }
 }

@@ -8,6 +8,7 @@ library/
   zotero/removed/              Zotero から消えたレコードの退避先
   local/items/<id>.json        TSBib での編集（ユーザーの判断だけを書く。取り込みは触らない）
   local/new/<UUID>.json        TSBib で登録した文献（`zotero/items` と同じ形）
+  local/purged/<id>.json       完全に削除した、Zotero 由来の文献の id。取り込みで戻さないために残す
   local/removed/               削除した、TSBib で登録した文献の退避先
   conflicts/                   2台の変更が衝突したとき、選ばなかった方
   files/<添付の id>/<名前>     TSBib で追加したファイル（複製）

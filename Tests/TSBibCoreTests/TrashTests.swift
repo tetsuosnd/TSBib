@@ -3,7 +3,7 @@ import Testing
 @testable import TSBibCore
 
 /// A library with organized files and a Trash of its own.
-private final class Bin {
+final class Bin {
     let dir = FileManager.default.temporaryDirectory.appending(path: "tsbib-bin-\(UUID().uuidString)"), l: Library
     var zotero: URL { dir.appending(path: "zotero") }
     var papers: URL { dir.appending(path: "shared/papers") }

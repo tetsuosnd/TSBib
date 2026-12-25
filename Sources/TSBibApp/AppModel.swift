@@ -22,6 +22,7 @@ final class AppModel {
     /// Files the user wants to take in, some of which the library has already; waits for a decision.
     var identical: IdenticalFiles? { didSet { if identical == nil { takeIncoming() } } }
     /// Files to go to the Trash with what is deleted; waits for a decision.
+    var purging: PurgePlan? { didSet { if purging == nil { takeIncoming() } } }
     var trashing: TrashQuestion? { didSet { if trashing == nil { takeIncoming() } } }
     /// Files no record has; read only when they are shown.
     private(set) var unlinked: [UnlinkedFile]?
@@ -112,7 +113,7 @@ final class AppModel {
     // MARK: Folders
 
     var canChangeFolders: Bool {
-        activity == nil && !syncing && !editing && noteDraft == nil && namePrompt == nil && identical == nil && trashing == nil && !addingReferences
+        activity == nil && !syncing && !editing && noteDraft == nil && namePrompt == nil && identical == nil && trashing == nil && purging == nil && !choosingInspire && !addingReferences
     }
 
     private func chooseFolder(_ message: String, _ prompt: String) -> URL? {
@@ -579,7 +580,7 @@ final class AppModel {
         Task {
             // A sheet that closes may still be about to store something.
             try? await Task.sleep(for: .milliseconds(300))
-            guard !incoming.isEmpty, service != nil, activity == nil, !syncing, !editing, noteDraft == nil, namePrompt == nil, identical == nil, trashing == nil else { return }
+            guard !incoming.isEmpty, service != nil, activity == nil, !syncing, !editing, noteDraft == nil, namePrompt == nil, identical == nil, trashing == nil, purging == nil, !choosingInspire else { return }
             let some = incoming
             incoming = []
             add(some, pdf: UserDefaults.standard.object(forKey: "fetchPDF") as? Bool ?? true)
@@ -654,6 +655,23 @@ final class AppModel {
         } else {
             change("文献の削除", undo: { try $0.restoreRecords(q.records, from: done.files) }) { done.files = try $0.deleteRecords(q.records, trashing: q.plan) }
         }
+    }
+
+    /// Asks before deleted records are erased; nil for all of them.
+    func askToPurge(_ ids: [String]?) {
+        guard activity == nil, let library else { return }
+        activity = "確認中…"
+        Task {
+            do { purging = try await Task.detached { try library.purgePlan(ids) }.value } catch { alert = "\(error)" }
+            activity = nil
+        }
+    }
+
+    func purge(_ plan: PurgePlan) {
+        // Written by the change and read by its undo, which cannot run before the change has ended.
+        final class Done: @unchecked Sendable { var what = Purged() }
+        let done = Done()
+        change("完全な削除", undo: { try $0.restore(done.what) }) { done.what = try $0.purge(plan) }
     }
 
     private func loadUnlinked() {

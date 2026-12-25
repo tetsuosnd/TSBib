@@ -68,7 +68,7 @@ extension Library {
     }
 
     /// Moves all or none.
-    private func discard(_ files: [URL], _ trash: Trash) throws -> [TrashedFile] {
+    func discard(_ files: [URL], _ trash: Trash) throws -> [TrashedFile] {
         var done: [TrashedFile] = []
         do { for u in files { done.append(TrashedFile(from: u.path, to: try trash.move(u).path)) } }
         catch {

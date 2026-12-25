@@ -57,6 +57,17 @@ enum Snapshot {
                     if args.contains("--undo") { model.performUndo(); await settle() }
                 }
             }
+            // Asks about erasing all deleted records, or one; --answer does it, --undo takes it back.
+            if let id = value("--purge") {
+                @MainActor func settle() async { repeat { try? await Task.sleep(for: .milliseconds(500)) } while model.activity != nil; try? await Task.sleep(for: .seconds(2)) }
+                model.askToPurge(id == "all" ? nil : [id]); await settle()
+                if let p = model.purging {
+                    print("asks: \(p.question)\n\(p.message)")
+                    model.purging = nil
+                    if args.contains("--answer") { model.purge(p); await settle(); print("deleted \(model.deleted.count) rows \(model.rows.count) alert \(model.alert ?? "-")") }
+                    if args.contains("--undo") { model.performUndo(); await settle(); print("undone: deleted \(model.deleted.count)") }
+                }
+            }
             if let n = value("--unlinked").flatMap(Int.init), let f = model.unlinked { model.unlinkedID = f[n].id }
             // Changes the settings: --use-parent folder, --use library|papers|zotero:folder, --move library|papers|both:folder.
             @MainActor func wait() async { repeat { try? await Task.sleep(for: .milliseconds(300)) } while model.activity != nil; if let m = model.folderMessage { print("folders: \(m)") }; model.folderMessage = nil }
